@@ -3,9 +3,10 @@
 Seluruh data dalam proyek **Sistem Peringatan Dini Risiko Karhutla Indonesia** berasal dari sumber terbuka resmi dan dapat ditelusuri ulang. Folder `data/raw/` tidak disimpan di GitHub agar ukuran repositori tetap ringan, sedangkan seluruh data referensi di `data/reference/` ikut dilacak di repositori.
 
 ## 1. Titik Panas (Hotspot) Satelit — NASA FIRMS VIIRS 375 m
-- **File lokal:** `data/raw/daily_province.csv` (dan `monthly_province.csv` opsional untuk EDA)
-- **Sumber:** Kaggle — *Indonesia Fire Hotspots (NASA FIRMS, daily)* (`https://www.kaggle.com/datasets/danielaijdkx/indonesia-fire-hotspots-nasa-firms`), lisensi **CC BY 4.0**.
-- **Catatan penggunaan:** Hanya memakai kolom `hotspots_snpp` (sensor **VIIRS Suomi NPP**, konsisten sejak `2012-01-20` s/d cutoff `2026-11-02`). Kolom `hotspots_noaa20` tidak digunakan untuk pelatihan karena baru beroperasi pada tahun 2018.
+- **File historis/lokal:** `data/raw/daily_province.csv` (dan `monthly_province.csv` opsional untuk EDA)
+- **Sumber historis:** Kaggle — *Indonesia Fire Hotspots (NASA FIRMS, daily)* (`https://www.kaggle.com/datasets/danielaijdkx/indonesia-fire-hotspots-nasa-firms`), lisensi **CC BY 4.0**.
+- **Sumber langsung:** NASA FIRMS `VIIRS_NOAA21_NRT`, melalui endpoint area CSV untuk wilayah Indonesia.
+- **Catatan penggunaan:** Pelatihan model tetap memakai kolom hotspot historis yang tersedia hingga cutoff `2026-11-02`. Inferensi live menggantikan fitur hotspot provinsi dengan deteksi **VIIRS NOAA-21 NRT** tujuh hari terakhir.
 
 ## 2. Cuaca Harian Historis & Prakiraan Live — Open-Meteo
 - **File lokal:** `data/raw/weather_daily_provinces.csv` (`2012-01-01` s/d `2026-11-05`, 34/34 provinsi)

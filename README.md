@@ -2,10 +2,7 @@
 
 Aplikasi web berbasis **Streamlit + Folium + Plotly** untuk **Prediksi Probabilistik Risiko Kebakaran Hutan dan Lahan (Siaga Karhutla) 7 Hari Ke Depan** di seluruh **34 provinsi Indonesia** menggunakan model **XGBoost** terlatih pada data hotspot satelit **NASA FIRMS (VIIRS 375 m)**, cuaca **Open-Meteo**, indeks iklim **ENSO (ONI NOAA)**, dan kerentanan **lahan gambut**.
 
-- **Mata Kuliah:** COMP6065001 — Artificial Intelligence (BINUS University Alam Sutera)
 - **Topik SDG:** #13 Climate Action — *Forest and peatland fires*
-- **Dosen Pembimbing:** Fiqri Ramadhan Tambunan, S.Kom., M.Kom.
-- **Tim:** Dixon Edward, Jonathan Yauri, Benaya Christandena Alfa
 
 ---
 
@@ -65,7 +62,7 @@ Karhutla_AI/
 
 ## Sumber Data
 
-1. **Hotspot Satelit:** *Indonesia Fire Hotspots (NASA FIRMS, daily)* — Kaggle (`danielaijdkx/indonesia-fire-hotspots-nasa-firms`), deteksi sensor VIIRS Suomi NPP 375 m per provinsi sejak Januari 2012 (lisensi CC BY 4.0).
+1. **Hotspot Satelit:** Data historis pelatihan berasal dari *Indonesia Fire Hotspots (NASA FIRMS, daily)* — Kaggle (`danielaijdkx/indonesia-fire-hotspots-nasa-firms`), lisensi CC BY 4.0. Pemantauan langsung menggunakan **VIIRS NOAA-21 NRT**.
 2. **Cuaca Historis & Prakiraan Live:** [Open-Meteo API](https://open-meteo.com/) (curah hujan, suhu maksimum, kelembaban relatif rata-rata, dan kecepatan angin maksimum).
 3. **Indeks Iklim Global:** Oceanic Niño Index (ONI) bulanan resmi dari NOAA Climate Prediction Center.
 4. **Indikator Lahan Gambut:** Proporsi dan status kerentanan lahan gambut per provinsi di Indonesia.
@@ -95,6 +92,7 @@ Karhutla_AI/
    streamlit run app.py
    ```
 4. Buka alamat lokal yang muncul di terminal (biasanya `http://localhost:8501`).
+5. Untuk mengaktifkan titik panas live, atur `FIRMS_MAP_KEY` sebagai environment variable atau tambahkan ke konfigurasi Streamlit Secrets.
 
 ### B. Deploy Online Gratis di Streamlit Community Cloud
 
@@ -104,4 +102,5 @@ Karhutla_AI/
    - **Repository:** `Smugger23/karhutla-ews-indonesia`
    - **Branch:** `main`
    - **Main file path:** `app.py`
-4. Klik **Deploy!** — dalam ±1–2 menit aplikasi langsung aktif dan dapat diakses melalui link publik oleh dosen maupun penguji tanpa perlu instalasi apa pun.
+4. Tambahkan `FIRMS_MAP_KEY` ke bagian **Secrets** di pengaturan aplikasi.
+5. Klik **Deploy!** — dalam ±1–2 menit aplikasi langsung aktif dan dapat diakses melalui link publik.
