@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -57,6 +59,8 @@ MONTH_NAMES_ID: Dict[int, str] = {
 
 DRY_SEASON_MONTHS = (5, 6, 7, 8, 9, 10)
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+FIRMS_AREA_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv"
+FIRMS_SOURCE = "VIIRS_NOAA21_NRT"
 
 
 def load_artifacts(project_root: Path) -> Dict[str, Any]:
@@ -193,6 +197,138 @@ def fetch_live_open_meteo(
         return None, "Fallback snapshot ({})".format(exc)
 
 
+def _point_in_ring(lon: float, lat: float, ring: List[List[float]]) -> bool:
+    """Return whether a longitude/latitude point is inside a polygon ring."""
+    inside = False
+    if len(ring) < 3:
+        return False
+
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        xi, yi = float(ring[i][0]), float(ring[i][1])
+        xj, yj = float(ring[j][0]), float(ring[j][1])
+        intersects = ((yi > lat) != (yj > lat)) and (
+            lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi
+        )
+        if intersects:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _point_in_geometry(lon: float, lat: float, geometry: Dict[str, Any]) -> bool:
+    geom_type = geometry.get("type")
+    coordinates = geometry.get("coordinates", [])
+    if geom_type == "Polygon":
+        return _point_in_ring(lon, lat, coordinates[0])
+    if geom_type == "MultiPolygon":
+        return any(_point_in_ring(lon, lat, polygon[0]) for polygon in coordinates)
+    return False
+
+
+def fetch_live_firms(
+    state_df: pd.DataFrame,
+    geojson: Dict[str, Any],
+    map_key: Optional[str] = None,
+    timeout: int = 30,
+) -> Tuple[Optional[pd.DataFrame], str]:
+    """Fetch recent VIIRS NOAA-21 NRT detections and aggregate them per province."""
+    if state_df.empty:
+        return None, "Data provinsi kosong."
+
+    firms_map_key = map_key or os.environ.get("FIRMS_MAP_KEY")
+    if not firms_map_key:
+        return None, "Map key FIRMS belum dikonfigurasi."
+
+    # Bounding box covering Indonesia. It is intentionally broader than the
+    # province layer so island detections are not lost by GeoJSON boundaries.
+    url = "{}/{}/{}/95,-11,141,6/7".format(
+        FIRMS_AREA_URL,
+        firms_map_key,
+        FIRMS_SOURCE,
+    )
+
+    try:
+        resp = requests.get(url, timeout=timeout)
+        resp.raise_for_status()
+        hotspots = pd.read_csv(StringIO(resp.text))
+        required = {"latitude", "longitude", "acq_date"}
+        if not required.issubset(hotspots.columns):
+            return None, "Respons FIRMS tidak memiliki kolom titik panas yang diharapkan."
+
+        province_features = {
+            str(feature.get("properties", {}).get("province", "")): feature.get("geometry", {})
+            for feature in geojson.get("features", [])
+        }
+
+        assignments: List[Dict[str, Any]] = []
+        for row in hotspots.itertuples(index=False):
+            lon = float(getattr(row, "longitude"))
+            lat = float(getattr(row, "latitude"))
+            province = None
+            for province_name, geometry in province_features.items():
+                if _point_in_geometry(lon, lat, geometry):
+                    province = province_name
+                    break
+            if province is not None:
+                assignments.append(
+                    {
+                        "province": province,
+                        "acq_date": str(getattr(row, "acq_date")),
+                    }
+                )
+
+        if not assignments:
+            return None, "FIRMS NOAA-21: tidak ada titik panas terpetakan dalam 7 hari terakhir."
+
+        detections = pd.DataFrame(assignments)
+        detections["acq_date"] = pd.to_datetime(detections["acq_date"])
+        latest_date = detections["acq_date"].max()
+
+        live_rows: List[Dict[str, Any]] = []
+        for province in state_df["province"].tolist():
+            province_dates = detections.loc[detections["province"] == province, "acq_date"]
+            province_rows: List[Dict[str, Any]] = []
+            for offset in range(1, 8):
+                day = latest_date - pd.Timedelta(days=offset - 1)
+                province_rows.append(
+                    {
+                        "day": day,
+                        "count": int((province_dates == day).sum()),
+                    }
+                )
+
+            hotspot_today = province_rows[0]["count"]
+            hotspot_sum_3d = sum(row["count"] for row in province_rows[:3])
+            hotspot_sum_7d = sum(row["count"] for row in province_rows[:7])
+            positive_dates = province_dates.drop_duplicates().sort_values()
+            days_since_last_hotspot = (
+                int((latest_date - positive_dates.max()).days)
+                if not positive_dates.empty
+                else 999
+            )
+
+            live_rows.append(
+                {
+                    "province": province,
+                    "hotspot_date": latest_date.strftime("%Y-%m-%d"),
+                    "hotspot_today": float(hotspot_today),
+                    "hotspot_sum_3d": float(hotspot_sum_3d),
+                    "hotspot_sum_7d": float(hotspot_sum_7d),
+                    "hotspot_max_7d": float(
+                        max(row["count"] for row in province_rows)
+                    ),
+                    "days_since_last_hotspot": days_since_last_hotspot,
+                }
+            )
+
+        live_df = pd.DataFrame(live_rows)
+        active_date = str(live_df["hotspot_date"].iloc[0])
+        return live_df, "VIIRS NOAA-21 NRT berhasil dimuat ({})".format(active_date)
+    except Exception as exc:
+        return None, "Hotspot live tidak tersedia; menggunakan data snapshot ({})".format(exc)
+
+
 def classify_alert(
     prob: float,
     low_cut: float = 0.30,
@@ -310,6 +446,8 @@ def build_inference_table(
     metadata: Dict[str, Any],
     live_weather_df: Optional[pd.DataFrame] = None,
     use_live_weather: bool = True,
+    live_hotspots_df: Optional[pd.DataFrame] = None,
+    use_live_hotspots: bool = True,
 ) -> Tuple[pd.DataFrame, str, bool]:
     """Assemble all 28 causal features for all 34 provinces and run binary XGBoost probabilities."""
     work = state_df.copy().reset_index(drop=True)
@@ -354,6 +492,36 @@ def build_inference_table(
         work["forecast_dates"] = None
         work["forecast_precip_list"] = None
         work["forecast_temp_list"] = None
+
+    if use_live_hotspots and live_hotspots_df is not None and not live_hotspots_df.empty:
+        hotspot_columns = [
+            "province",
+            "hotspot_today",
+            "hotspot_sum_3d",
+            "hotspot_sum_7d",
+            "hotspot_max_7d",
+            "days_since_last_hotspot",
+        ]
+        work = work.merge(
+            live_hotspots_df[hotspot_columns],
+            on="province",
+            how="left",
+            suffixes=("", "_live"),
+        )
+        live_hotspot_columns = [
+            "hotspot_today",
+            "hotspot_sum_3d",
+            "hotspot_sum_7d",
+            "hotspot_max_7d",
+            "days_since_last_hotspot",
+        ]
+        for column in live_hotspot_columns:
+            live_column = "{}_live".format(column)
+            if live_column in work.columns:
+                work[column] = pd.to_numeric(work[live_column], errors="coerce").fillna(
+                    pd.to_numeric(work[column], errors="coerce").fillna(0.0)
+                )
+                work = work.drop(columns=[live_column])
 
     work = _apply_calendar_features(work, active_month)
     work["active_date"] = active_date

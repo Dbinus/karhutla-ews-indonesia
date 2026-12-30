@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 from pathlib import Path
 from typing import Any, Dict
 
@@ -11,6 +12,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 from streamlit_folium import st_folium
 
 from src.inference import (
@@ -20,6 +22,7 @@ from src.inference import (
     ALERT_TEXT,
     MONTH_NAMES_ID,
     build_inference_table,
+    fetch_live_firms,
     fetch_live_open_meteo,
     load_artifacts,
 )
@@ -111,6 +114,26 @@ def get_artifacts() -> Dict[str, Any]:
 @st.cache_data(ttl=3600, show_spinner=False)
 def cached_live_weather(lat_lon_key: str, _state_df: pd.DataFrame) -> Any:
     return fetch_live_open_meteo(_state_df)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def cached_live_hotspots(
+    map_key: str,
+    lat_lon_key: str,
+    _state_df: pd.DataFrame,
+    _geojson: Dict[str, Any],
+) -> Any:
+    return fetch_live_firms(_state_df, _geojson, map_key=map_key)
+
+
+def get_firms_map_key() -> str:
+    map_key = os.environ.get("FIRMS_MAP_KEY")
+    if map_key:
+        return map_key
+    try:
+        return st.secrets.get("FIRMS_MAP_KEY", "")
+    except StreamlitSecretNotFoundError:
+        return ""
 
 
 def make_alert_pill(level: str) -> str:
@@ -285,8 +308,10 @@ def main() -> None:
     with st.sidebar:
         st.header("Filter & Cuaca")
         use_live = st.toggle("Gunakan data cuaca terkini", value=True)
-        if st.button("🔄 Perbarui Cuaca", use_container_width=True):
+        use_live_hotspots = st.toggle("Gunakan titik panas NOAA-21 terkini", value=True)
+        if st.button("🔄 Perbarui Data", use_container_width=True):
             cached_live_weather.clear()
+            cached_live_hotspots.clear()
             st.rerun()
 
         live_df = None
@@ -294,18 +319,39 @@ def main() -> None:
             lat_lon_key = "{}_{}".format(len(state_df), float(state_df["lat"].sum()))
             live_df, _ = cached_live_weather(lat_lon_key, state_df)
 
+        hotspot_df = None
+        hotspot_status = "Hotspot live tidak tersedia; menggunakan data snapshot"
+        if use_live_hotspots:
+            hotspot_key = "{}_{}".format(len(state_df), float(state_df["lon"].sum()))
+            firms_map_key = get_firms_map_key()
+            if firms_map_key:
+                hotspot_df, hotspot_status = cached_live_hotspots(
+                    firms_map_key,
+                    hotspot_key,
+                    state_df,
+                    geojson,
+                )
+            else:
+                hotspot_status = "Map key FIRMS belum dikonfigurasi."
+
         pred_df, active_date, is_live_active = build_inference_table(
             state_df=state_df,
             model=model,
             metadata=metadata,
             live_weather_df=live_df,
             use_live_weather=use_live,
+            live_hotspots_df=hotspot_df,
+            use_live_hotspots=use_live_hotspots,
         )
 
         if is_live_active:
             st.success("Cuaca terkini: {}".format(active_date))
         else:
             st.warning("Mode data cadangan ({})".format(active_date))
+        if hotspot_df is not None:
+            st.success(hotspot_status)
+        elif use_live_hotspots:
+            st.warning(hotspot_status)
 
         island_options = ["Semua Wilayah"] + sorted(pred_df["island_group"].dropna().unique().tolist())
         selected_island = st.selectbox("Pilih Wilayah / Pulau", island_options, index=0)
@@ -326,8 +372,7 @@ def main() -> None:
         st.caption(
             "Prediksi 7 hari ke depan menggunakan model AI yang dilatih dari data 2012–2026 "
             "(akurasi uji 93,3%).\n\n"
-            "Tim BINUS University: Dixon Edward, Jonathan Yauri, Benaya Christandena Alfa.\n\n"
-            "*Sebagai informasi awal; keputusan lapangan tetap mengacu pada instansi resmi (BMKG, KLHK, BNPB).*"
+            "*Sebagai informasi awal; keputusan lapangan tetap mengacu pada informasi dan arahan resmi setempat.*"
         )
 
     tab1, tab2 = st.tabs(["🗺️ Peta Risiko", "📍 Cek Provinsi"])
