@@ -12,7 +12,6 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
-from streamlit.errors import StreamlitSecretNotFoundError
 from streamlit_folium import st_folium
 
 from src.inference import (
@@ -132,7 +131,7 @@ def get_firms_map_key() -> str:
         return map_key
     try:
         return st.secrets.get("FIRMS_MAP_KEY", "")
-    except StreamlitSecretNotFoundError:
+    except FileNotFoundError:
         return ""
 
 
