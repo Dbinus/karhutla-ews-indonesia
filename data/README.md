@@ -6,7 +6,7 @@ Seluruh data dalam proyek **Sistem Peringatan Dini Risiko Karhutla Indonesia** b
 - **File historis/lokal:** `data/raw/daily_province.csv` (dan `monthly_province.csv` opsional untuk EDA)
 - **Sumber historis:** Kaggle — *Indonesia Fire Hotspots (NASA FIRMS, daily)* (`https://www.kaggle.com/datasets/danielaijdkx/indonesia-fire-hotspots-nasa-firms`), lisensi **CC BY 4.0**.
 - **Sumber langsung:** NASA FIRMS `VIIRS_NOAA21_NRT`, melalui endpoint area CSV untuk wilayah Indonesia.
-- **Catatan penggunaan:** Pelatihan model tetap memakai kolom hotspot historis yang tersedia hingga cutoff `2026-11-02`. Inferensi live menggantikan fitur hotspot provinsi dengan deteksi **VIIRS NOAA-21 NRT** tujuh hari terakhir.
+- **Catatan penggunaan:** Pelatihan model tetap memakai kolom hotspot historis yang tersedia hingga cutoff `2026-11-02`. Inferensi live memakai deteksi **VIIRS NOAA-21 NRT** untuk satu hari data terbaru.
 
 ## 2. Cuaca Harian Historis & Prakiraan Live — Open-Meteo
 - **File lokal:** `data/raw/weather_daily_provinces.csv` (`2012-01-01` s/d `2026-11-05`, 34/34 provinsi)

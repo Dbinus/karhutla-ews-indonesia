@@ -242,7 +242,7 @@ def fetch_live_firms(
 
     # Bounding box covering Indonesia. It is intentionally broader than the
     # province layer so island detections are not lost by GeoJSON boundaries.
-    url = "{}/{}/{}/95,-11,141,6/7".format(
+    url = "{}/{}/{}/95,-11,141,6/1".format(
         FIRMS_AREA_URL,
         firms_map_key,
         FIRMS_SOURCE,
@@ -279,7 +279,7 @@ def fetch_live_firms(
                 )
 
         if not assignments:
-            return None, "FIRMS NOAA-21: tidak ada titik panas terpetakan dalam 7 hari terakhir."
+            return None, "FIRMS NOAA-21: tidak ada titik panas terpetakan pada hari data terbaru."
 
         detections = pd.DataFrame(assignments)
         detections["acq_date"] = pd.to_datetime(detections["acq_date"])
@@ -288,19 +288,7 @@ def fetch_live_firms(
         live_rows: List[Dict[str, Any]] = []
         for province in state_df["province"].tolist():
             province_dates = detections.loc[detections["province"] == province, "acq_date"]
-            province_rows: List[Dict[str, Any]] = []
-            for offset in range(1, 8):
-                day = latest_date - pd.Timedelta(days=offset - 1)
-                province_rows.append(
-                    {
-                        "day": day,
-                        "count": int((province_dates == day).sum()),
-                    }
-                )
-
-            hotspot_today = province_rows[0]["count"]
-            hotspot_sum_3d = sum(row["count"] for row in province_rows[:3])
-            hotspot_sum_7d = sum(row["count"] for row in province_rows[:7])
+            hotspot_today = int((province_dates == latest_date).sum())
             positive_dates = province_dates.drop_duplicates().sort_values()
             days_since_last_hotspot = (
                 int((latest_date - positive_dates.max()).days)
@@ -313,11 +301,9 @@ def fetch_live_firms(
                     "province": province,
                     "hotspot_date": latest_date.strftime("%Y-%m-%d"),
                     "hotspot_today": float(hotspot_today),
-                    "hotspot_sum_3d": float(hotspot_sum_3d),
-                    "hotspot_sum_7d": float(hotspot_sum_7d),
-                    "hotspot_max_7d": float(
-                        max(row["count"] for row in province_rows)
-                    ),
+                    "hotspot_sum_3d": float(hotspot_today),
+                    "hotspot_sum_7d": float(hotspot_today),
+                    "hotspot_max_7d": float(hotspot_today),
                     "days_since_last_hotspot": days_since_last_hotspot,
                 }
             )
